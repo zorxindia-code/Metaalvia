@@ -1,0 +1,481 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+model AdminUser {
+  id           String           @id @default(uuid())
+  email        String           @unique
+  name         String
+  passwordHash String
+  createdAt    DateTime         @default(now())
+  updatedAt    DateTime         @updatedAt
+  challenges   LoginChallenge[]
+  sessions     AdminSession[]
+}
+
+/// A correct password waiting for its emailed code.
+model LoginChallenge {
+  id         String    @id @default(uuid())
+  tokenHash  String    @unique
+  codeHash   String
+  attempts   Int       @default(0)
+  sendCount  Int       @default(1)
+  lastSentAt DateTime  @default(now())
+  expiresAt  DateTime
+  consumedAt DateTime?
+  createdAt  DateTime  @default(now())
+  adminId    String
+  admin      AdminUser @relation(fields: [adminId], references: [id], onDelete: Cascade)
+
+  @@index([adminId, createdAt])
+}
+
+/// The browser's cookie holds only the session ID. The JWT never leaves the server.
+model AdminSession {
+  id            String    @id @default(uuid())
+  /// SHA-256 of the session ID, so a leaked table can't be used to sign in.
+  sessionIdHash String    @unique
+  token         String
+  adminName     String
+  adminEmail    String
+  expiresAt     DateTime
+  createdAt     DateTime  @default(now())
+  adminId       String
+  admin         AdminUser @relation(fields: [adminId], references: [id], onDelete: Cascade)
+
+  @@index([adminId])
+}
+
+enum OrderStatus {
+  PENDING
+  PROCESSING
+  DELIVERED
+  CANCELLED
+}
+
+/// Something a customer buys from us: money in.
+model Order {
+  id           String      @id @default(uuid())
+  number       Int         @unique @default(autoincrement())
+  customerName String
+  itemName     String
+  quantity     Int
+  unitPrice    Decimal     @db.Decimal(12, 2)
+  /// In percent, on top of the price.
+  vatRate      Decimal     @default(0) @db.Decimal(5, 2)
+  vat          Decimal     @default(0) @db.Decimal(18, 2)
+  /// quantity x unitPrice + vat, stored so totals can be summed in the database.
+  total        Decimal     @db.Decimal(18, 2)
+  status       OrderStatus @default(PENDING)
+  date         DateTime    @db.Date
+  phone        String?
+  address      String?
+  createdAt    DateTime    @default(now())
+  updatedAt    DateTime    @updatedAt
+  /// Null once the user or product is deleted. The order keeps its own copy of the details.
+  userId       String?
+  user         User?       @relation(fields: [userId], references: [id], onDelete: SetNull)
+  productId    String?
+  product      Product?    @relation(fields: [productId], references: [id], onDelete: SetNull)
+  /// Set while the order is delivered.
+  sale         Sale?
+
+  @@index([date])
+  @@index([userId, date])
+  @@index([productId])
+}
+
+enum PurchaseStatus {
+  ORDERED
+  RECEIVED
+  CANCELLED
+}
+
+/// Something we buy from a supplier: money out. Adds to stock once received.
+model Purchase {
+  id               String         @id @default(uuid())
+  number           Int            @unique @default(autoincrement())
+  date             DateTime       @db.Date
+  status           PurchaseStatus @default(ORDERED)
+  supplierId       String
+  supplier         Supplier       @relation(fields: [supplierId], references: [id], onDelete: Restrict)
+  vat              Decimal        @default(0) @db.Decimal(18, 2)
+  /// All its items with VAT, stored so totals can be summed in the database.
+  total            Decimal        @db.Decimal(18, 2)
+  /// What we paid with this purchase. Later payments are SupplierPayments.
+  paid             Decimal        @db.Decimal(18, 2)
+  /// Sums of its returns, kept here so accounts and stock need no joins.
+  returnedQuantity Int            @default(0)
+  returnedTotal    Decimal        @default(0) @db.Decimal(18, 2)
+  /// The part of returnedTotal that is VAT.
+  returnedVat      Decimal        @default(0) @db.Decimal(18, 2)
+  refunded         Decimal        @default(0) @db.Decimal(18, 2)
+  createdAt        DateTime       @default(now())
+  updatedAt        DateTime       @updatedAt
+  items            PurchaseItem[]
+
+  @@index([date])
+  @@index([supplierId])
+}
+
+/// Something sold: a delivered order, or a sale an admin typed in. Takes from stock.
+model Sale {
+  id               String     @id @default(uuid())
+  /// 1, 2, 3 and so on with no gaps: see nextSaleNumber in lib/trades.ts.
+  number           Int        @unique
+  date             DateTime   @db.Date
+  /// Null for walk-in customers. They have no account and always pay in full.
+  customerId       String?
+  customer         Customer?  @relation(fields: [customerId], references: [id], onDelete: Restrict)
+  customerName     String
+  vat              Decimal    @default(0) @db.Decimal(18, 2)
+  /// All its items with VAT, stored so totals can be summed in the database.
+  total            Decimal    @db.Decimal(18, 2)
+  /// What the customer paid with this sale. Later payments are CustomerPayments.
+  paid             Decimal    @db.Decimal(18, 2)
+  returnedQuantity Int        @default(0)
+  returnedTotal    Decimal    @default(0) @db.Decimal(18, 2)
+  /// The part of returnedTotal that is VAT.
+  returnedVat      Decimal    @default(0) @db.Decimal(18, 2)
+  refunded         Decimal    @default(0) @db.Decimal(18, 2)
+  /// Came from an online order, at the shop price. Stays true if the order is deleted.
+  online           Boolean    @default(false)
+  /// Set on sales that came from an order. The sale stays if the order is deleted.
+  orderId          String?    @unique
+  order            Order?     @relation(fields: [orderId], references: [id], onDelete: SetNull)
+  /// Set instead of deleting a sale, so its invoice number is never missing. A
+  /// cancelled sale counts for nothing: no stock, money or VAT.
+  cancelledAt      DateTime?
+  createdAt        DateTime   @default(now())
+  updatedAt        DateTime   @updatedAt
+  items            SaleItem[]
+
+  @@index([date])
+  @@index([customerId])
+}
+
+/// Items a customer brought back. Adds to stock.
+model SalesReturn {
+  id        String   @id @default(uuid())
+  number    Int      @unique @default(autoincrement())
+  date      DateTime @db.Date
+  quantity  Int
+  /// The part of the total that is VAT.
+  vat       Decimal  @default(0) @db.Decimal(18, 2)
+  total     Decimal  @db.Decimal(18, 2)
+  /// Money handed back. The rest of the total lowers what the customer owes.
+  refunded  Decimal  @db.Decimal(18, 2)
+  note      String   @default("")
+  createdAt DateTime @default(now())
+  itemId    String
+  item      SaleItem @relation(fields: [itemId], references: [id], onDelete: Restrict)
+
+  @@index([itemId])
+  @@index([date])
+}
+
+/// Items sent back to a supplier. Takes from stock.
+model PurchaseReturn {
+  id        String       @id @default(uuid())
+  number    Int          @unique @default(autoincrement())
+  date      DateTime     @db.Date
+  quantity  Int
+  /// The part of the total that is VAT.
+  vat       Decimal      @default(0) @db.Decimal(18, 2)
+  total     Decimal      @db.Decimal(18, 2)
+  /// Money the supplier gave back. The rest of the total lowers what we owe.
+  refunded  Decimal      @db.Decimal(18, 2)
+  note      String       @default("")
+  createdAt DateTime     @default(now())
+  itemId    String
+  item      PurchaseItem @relation(fields: [itemId], references: [id], onDelete: Restrict)
+
+  @@index([itemId])
+  @@index([date])
+}
+
+/// Someone who buys from us and has an account. Walk-in customers aren't stored.
+model Customer {
+  id        String            @id @default(uuid())
+  name      String
+  phone     String?
+  address   String?
+  createdAt DateTime          @default(now())
+  updatedAt DateTime          @updatedAt
+  /// Set on customers who order online. Created with their first delivered order.
+  userId    String?           @unique
+  user      User?             @relation(fields: [userId], references: [id], onDelete: SetNull)
+  sales     Sale[]
+  payments  CustomerPayment[]
+}
+
+/// Someone we buy from.
+model Supplier {
+  id        String            @id @default(uuid())
+  name      String
+  phone     String?
+  address   String?
+  createdAt DateTime          @default(now())
+  updatedAt DateTime          @updatedAt
+  purchases Purchase[]
+  payments  SupplierPayment[]
+}
+
+/// Money between us and a customer, apart from what was paid with a sale.
+model CustomerPayment {
+  id         String   @id @default(uuid())
+  date       DateTime @db.Date
+  /// Positive when the customer paid us, negative when we gave money back.
+  amount     Decimal  @db.Decimal(18, 2)
+  note       String   @default("")
+  createdAt  DateTime @default(now())
+  customerId String
+  customer   Customer @relation(fields: [customerId], references: [id], onDelete: Restrict)
+
+  @@index([customerId])
+}
+
+/// Money between us and a supplier, apart from what was paid with a purchase.
+model SupplierPayment {
+  id         String   @id @default(uuid())
+  date       DateTime @db.Date
+  /// Positive when we paid the supplier, negative when they gave money back.
+  amount     Decimal  @db.Decimal(18, 2)
+  note       String   @default("")
+  createdAt  DateTime @default(now())
+  supplierId String
+  supplier   Supplier @relation(fields: [supplierId], references: [id], onDelete: Restrict)
+
+  @@index([supplierId])
+}
+
+/// Something users can order, or a raw material we make products from.
+model Product {
+  id            String               @id @default(uuid())
+  name          String
+  description   String               @default("")
+  price         Decimal              @db.Decimal(12, 2)
+  imageUrl      String
+  imagePublicId String
+  /// Bought to make other products. Never in the shop, and may have no photo.
+  isMaterial    Boolean              @default(false)
+  /// What it's counted in, such as kg. Empty for single pieces.
+  unit          String               @default("")
+  /// Hidden from the shop when false.
+  available     Boolean              @default(true)
+  /// How many were in stock before any purchase or sale was recorded here.
+  openingStock  Int                  @default(0)
+  createdAt     DateTime             @default(now())
+  updatedAt     DateTime             @updatedAt
+  /// Null when it has no category, or its category was deleted.
+  categoryId    String?
+  category      Category?            @relation(fields: [categoryId], references: [id], onDelete: SetNull)
+  orders        Order[]
+  sales         SaleItem[]
+  purchases     PurchaseItem[]
+  productions   Production[]
+  usedIn        ProductionMaterial[]
+
+  @@index([categoryId])
+}
+
+/// A group of products, used to filter the shop.
+model Category {
+  id        String    @id @default(uuid())
+  name      String    @unique
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+  products  Product[]
+}
+
+/// A customer. Created only after they enter the code sent to their email.
+model User {
+  id           String        @id @default(uuid())
+  email        String        @unique
+  name         String
+  passwordHash String
+  createdAt    DateTime      @default(now())
+  updatedAt    DateTime      @updatedAt
+  sessions     UserSession[]
+  orders       Order[]
+  customer     Customer?
+}
+
+/// A sign-up waiting for its emailed code. Deleted once it becomes a User.
+model UserSignup {
+  id           String   @id @default(uuid())
+  tokenHash    String   @unique
+  email        String
+  name         String
+  passwordHash String
+  codeHash     String
+  attempts     Int      @default(0)
+  sendCount    Int      @default(1)
+  lastSentAt   DateTime @default(now())
+  expiresAt    DateTime
+  createdAt    DateTime @default(now())
+
+  @@index([email, createdAt])
+}
+
+/// Works like AdminSession: the cookie holds only the session ID.
+model UserSession {
+  id            String   @id @default(uuid())
+  sessionIdHash String   @unique
+  token         String
+  userName      String
+  userEmail     String
+  expiresAt     DateTime
+  createdAt     DateTime @default(now())
+  userId        String
+  user          User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+}
+
+/// One line of a sale.
+model SaleItem {
+  id               String        @id @default(uuid())
+  saleId           String
+  sale             Sale          @relation(fields: [saleId], references: [id], onDelete: Cascade)
+  /// Its place on the bill, from 0.
+  position         Int
+  /// Null for things that aren't in Products. Those have no stock.
+  productId        String?
+  product          Product?      @relation(fields: [productId], references: [id], onDelete: SetNull)
+  itemName         String
+  quantity         Int
+  unitPrice        Decimal       @db.Decimal(12, 2)
+  /// In percent, on top of the price.
+  vatRate          Decimal       @db.Decimal(5, 2)
+  vat              Decimal       @db.Decimal(18, 2)
+  total            Decimal       @db.Decimal(18, 2)
+  /// Sums of its returns.
+  returnedQuantity Int           @default(0)
+  returnedTotal    Decimal       @default(0) @db.Decimal(18, 2)
+  returnedVat      Decimal       @default(0) @db.Decimal(18, 2)
+  returns          SalesReturn[]
+
+  @@index([saleId])
+  @@index([productId])
+}
+
+/// One line of a purchase.
+model PurchaseItem {
+  id               String           @id @default(uuid())
+  purchaseId       String
+  purchase         Purchase         @relation(fields: [purchaseId], references: [id], onDelete: Cascade)
+  /// Its place on the bill, from 0.
+  position         Int
+  /// Null for things that aren't in Products. Those have no stock.
+  productId        String?
+  product          Product?         @relation(fields: [productId], references: [id], onDelete: SetNull)
+  itemName         String
+  quantity         Int
+  unitPrice        Decimal          @db.Decimal(12, 2)
+  /// In percent, on top of the price.
+  vatRate          Decimal          @db.Decimal(5, 2)
+  vat              Decimal          @db.Decimal(18, 2)
+  total            Decimal          @db.Decimal(18, 2)
+  /// Sums of its returns.
+  returnedQuantity Int              @default(0)
+  returnedTotal    Decimal          @default(0) @db.Decimal(18, 2)
+  returnedVat      Decimal          @default(0) @db.Decimal(18, 2)
+  returns          PurchaseReturn[]
+
+  @@index([purchaseId])
+  @@index([productId])
+}
+
+/// Who changed what. Kept even if the admin or the record goes.
+model Activity {
+  id        String   @id @default(uuid())
+  createdAt DateTime @default(now())
+  adminId   String
+  adminName String
+  /// Added, Changed, Cancelled or Deleted.
+  action    String
+  /// Such as "Sale #13".
+  subject   String
+  detail    String
+
+  @@index([createdAt])
+}
+
+/// How often something was tried in a stretch of time. The key holds both.
+model RateLimit {
+  key       String   @id
+  count     Int
+  expiresAt DateTime
+
+  @@index([expiresAt])
+}
+
+/// Forms that were sent, so one that arrives twice is saved once. Kept for a day.
+model SavedRequest {
+  key       String   @id
+  /// The answer. Null while it's being saved.
+  result    Json?
+  createdAt DateTime @default(now())
+
+  @@index([createdAt])
+}
+
+/// Raw materials being made into one product. Takes the materials from stock
+/// when it starts, and adds the product once its last step is finished.
+model Production {
+  id          String               @id @default(uuid())
+  number      Int                  @unique @default(autoincrement())
+  date        DateTime             @db.Date
+  productId   String?
+  product     Product?             @relation(fields: [productId], references: [id], onDelete: SetNull)
+  productName String
+  /// How many are planned.
+  quantity    Int
+  /// How many came out. Null until it's finished.
+  made        Int?
+  note        String               @default("")
+  /// A cancelled one counts for nothing: its materials are back in stock.
+  cancelledAt DateTime?
+  createdAt   DateTime             @default(now())
+  updatedAt   DateTime             @updatedAt
+  materials   ProductionMaterial[]
+  steps       ProductionStep[]
+
+  @@index([productId])
+}
+
+/// How much of one raw material a production uses.
+model ProductionMaterial {
+  id           String     @id @default(uuid())
+  productionId String
+  production   Production @relation(fields: [productionId], references: [id], onDelete: Cascade)
+  position     Int
+  productId    String?
+  product      Product?   @relation(fields: [productId], references: [id], onDelete: SetNull)
+  itemName     String
+  unit         String     @default("")
+  quantity     Int
+  /// Before VAT, from the last purchase. Null if it was never purchased.
+  unitCost     Decimal?   @db.Decimal(12, 2)
+
+  @@index([productionId])
+  @@index([productId])
+}
+
+/// One stage of a production, such as cutting. They're done in order.
+model ProductionStep {
+  id           String     @id @default(uuid())
+  productionId String
+  production   Production @relation(fields: [productionId], references: [id], onDelete: Cascade)
+  position     Int
+  name         String
+  startedAt    DateTime?
+  finishedAt   DateTime?
+
+  @@unique([productionId, position])
+}

@@ -1,0 +1,48 @@
+/* Colours for every admin page. Chart colours were checked for colour blindness. */
+.theme {
+  --surface: #f1f5f3;
+  --raised: #ffffff;
+  --ink: #10231f;
+  --muted: #52645f;
+  --line: #b9c8c3;
+  --action: #12443c;
+  --action-hover: #1a5b50;
+  --action-ink: #ffffff;
+  --copper: #a34f1c;
+  --error: #ad2c1b;
+  --sales: #0f8f7a;
+  --purchases: #c8611a;
+  --grid: #e1e9e6;
+
+  color-scheme: light dark;
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  background: var(--surface);
+  color: var(--ink);
+  font-family: var(--font-geist-sans), sans-serif;
+}
+
+@media (prefers-color-scheme: dark) {
+  .theme {
+    --surface: #0f1c1a;
+    --raised: #162825;
+    --ink: #e8f0ed;
+    --muted: #9db1ab;
+    --line: #3a524c;
+    --action: #7accb9;
+    --action-hover: #97dccb;
+    --action-ink: #0b1f1b;
+    --copper: #ee9a63;
+    --error: #ff9482;
+    --sales: #2f9e8a;
+    --purchases: #cf7038;
+    --grid: #263c37;
+  }
+}
+
+@media print {
+  .theme {
+    background: #fff;
+  }
+}

@@ -116,8 +116,12 @@ also keeps back what other orders are waiting for.
 - 5 wrong passwords pause sign-in for up to 15 minutes. A browser that signed in before has its own
   count, so a stranger can't lock anyone out of it (`lib/known-device.ts`).
 - A user can place 20 orders an hour. Sign-up sends 20 codes an hour per visitor and 300 a day in
-  total (`lib/rate-limit.ts`). The visitor's address is the last one in `X-Forwarded-For`, so put
-  one proxy that sets it in front of the app.
+  total, and at most 40 a day per visitor (`lib/rate-limit.ts`).
+- A visitor can try to sign in 30 times in 15 minutes, over all accounts. Passwords are checked one
+  at a time, so a flood of sign-ins can't stop the site (`lib/password.ts`).
+- The visitor's address is the last one in `X-Forwarded-For`, and only a proxy on the same computer or
+  private network is believed (`lib/visitor-address.ts`). Set `TRUST_PROXY=yes` if your proxy connects
+  over the internet, such as a CDN, and `TRUST_PROXY=no` if there is no proxy.
 - A form that arrives twice is saved once (`lib/once.ts`).
 - Changes are only accepted from the site's own pages (`lib/verify-token.ts`). Security headers are in
   `next.config.ts`.

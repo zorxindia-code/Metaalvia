@@ -6,7 +6,6 @@ import {
   randomInt,
   timingSafeEqual,
 } from "node:crypto";
-import bcrypt from "bcryptjs";
 import { cookies } from "next/headers";
 
 // Shared by the admin login and the user login.
@@ -24,6 +23,12 @@ export const MAX_CHALLENGES = 5;
 export type Result = { ok: true } | { ok: false; error: string };
 
 export const fail = (error: string): Result => ({ ok: false, error });
+export const TOO_MANY_SIGN_INS = fail(
+  "Too many sign-in tries. Try again in 15 minutes.",
+);
+export const SIGN_IN_BUSY = fail(
+  "Lots of people are signing in right now. Try again in a moment.",
+);
 export const fromNow = (ms: number) => new Date(Date.now() + ms);
 
 export const hashToken = (token: string) =>
@@ -70,7 +75,3 @@ export function maskEmail(email: string) {
   const [local, domain] = email.split("@");
   return `${local.slice(0, 1)}•••@${domain}`;
 }
-
-// Compared against when the email is unknown, so both cases take equally long.
-let dummyHash: Promise<string> | undefined;
-export const getDummyHash = () => (dummyHash ??= bcrypt.hash(newToken(), 12));

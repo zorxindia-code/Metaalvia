@@ -18,16 +18,20 @@ function createTransport() {
   });
 }
 
-/** Where a code goes. MAIL_TO redirects every code while testing. */
+const fixedInbox = () => process.env.MAIL_TO?.trim();
+
+/** Where an admin's code goes: always MAIL_TO when it's set, online too. */
+export const adminCodeRecipient = (email: string) => fixedInbox() || email;
+
+/** Where a user's sign-up code goes. MAIL_TO gets it only while testing. */
 export function codeRecipient(email: string) {
-  const testInbox = process.env.MAIL_TO?.trim();
-  // Never in production: one inbox would receive everyone's codes.
-  if (testInbox && process.env.NODE_ENV !== "production") return testInbox;
-  return email;
+  // Never in production: people must prove that the address is theirs.
+  if (process.env.NODE_ENV === "production") return email;
+  return fixedInbox() || email;
 }
 
 export const sendLoginCode = (email: string, code: string, minutes: number) =>
-  sendCode(email, code, minutes, {
+  sendCode(adminCodeRecipient(email), code, minutes, {
     subject: "Your Metaalvia admin sign-in code",
     label: "Your admin sign-in code",
     warning:
@@ -35,21 +39,21 @@ export const sendLoginCode = (email: string, code: string, minutes: number) =>
   });
 
 export const sendSignupCode = (email: string, code: string, minutes: number) =>
-  sendCode(email, code, minutes, {
+  sendCode(codeRecipient(email), code, minutes, {
     subject: "Your Metaalvia sign-up code",
     label: "Your sign-up code",
     warning: "If you didn't try to sign up, you can ignore this email.",
   });
 
 async function sendCode(
-  email: string,
+  to: string,
   code: string,
   minutes: number,
   text: { subject: string; label: string; warning: string },
 ) {
   await createTransport().sendMail({
     from: process.env.MAIL_FROM ?? "Metaalvia <no-reply@metaalvia.test>",
-    to: codeRecipient(email),
+    to,
     // With the same subject each time, Gmail hides a new code under the old one.
     subject: `${text.subject}, ${formatTime(new Date().toISOString())}`,
     text: [

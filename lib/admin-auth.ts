@@ -26,7 +26,7 @@ import {
 } from "./auth-tools";
 import { db } from "./db";
 import { rememberDevice, takePasswordTurn } from "./known-device";
-import { codeRecipient, sendLoginCode } from "./mail";
+import { adminCodeRecipient, sendLoginCode } from "./mail";
 import { checkPassword, maySignIn } from "./password";
 import { createSession } from "./session";
 
@@ -112,7 +112,7 @@ export async function getPendingLogin() {
   const challenge = await findChallenge();
   if (!challenge) return null;
   return {
-    email: maskEmail(codeRecipient(challenge.admin.email)),
+    email: maskEmail(adminCodeRecipient(challenge.admin.email)),
     sentAt: challenge.lastSentAt.getTime(),
     resendIn: secondsUntilResend(challenge.lastSentAt),
   };

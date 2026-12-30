@@ -5,6 +5,7 @@ import { hasClaude } from "@/lib/claude";
 import { requireAdmin } from "@/lib/session";
 import styles from "@/app/_ui/ui.module.css";
 import { Assistant } from "./_assistant/assistant";
+import { Menu, MenuButton } from "./menu";
 import { NavLinks } from "./nav-links";
 import { SignOutButton } from "./sign-out-button";
 
@@ -12,17 +13,21 @@ export default function DashboardLayout({ children }: LayoutProps<"/Admin">) {
   return (
     <div className={styles.frame}>
       <aside className={styles.sidebar}>
+        <MenuButton />
         <p className={styles.brand}>Metaalvia</p>
-        <NavLinks />
+        <Menu>
+          <NavLinks />
+          <div className={styles.account}>
+            <Suspense>
+              <Account />
+            </Suspense>
+            <SignOutButton />
+          </div>
+        </Menu>
+        {/* Outside the menu, so it stays when that closes. */}
         <Suspense>
           <AssistantForKey />
         </Suspense>
-        <div className={styles.account}>
-          <Suspense>
-            <Account />
-          </Suspense>
-          <SignOutButton />
-        </div>
       </aside>
       <main className={styles.content}>{children}</main>
     </div>

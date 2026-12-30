@@ -1,0 +1,364 @@
+/* ---------- Map ---------- */
+
+/* Left to right: purchases, raw materials, steps, product. */
+.map {
+  display: grid;
+  grid-template-columns: minmax(0, 2.3fr) 28px minmax(0, 1.35fr) 28px minmax(0, 1fr);
+  gap: 14px;
+  align-items: center;
+  padding: 24px;
+  border: 1px solid color-mix(in srgb, var(--line) 55%, transparent);
+  border-radius: 14px;
+  background: var(--raised);
+}
+
+.map[data-cancelled="true"] {
+  opacity: 0.6;
+}
+
+.map h2 {
+  margin-bottom: 12px;
+  color: var(--muted);
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+
+.mapTitles,
+.material {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 20px minmax(0, 1fr);
+  gap: 10px;
+}
+
+.mapTitles h2:last-child {
+  grid-column: 3;
+}
+
+/* Long lists scroll inside, so the map stays on one screen. */
+.materials,
+.steps {
+  max-height: 420px;
+  overflow-y: auto;
+}
+
+.materials {
+  display: grid;
+  gap: 16px;
+  padding-right: 6px;
+}
+
+.material {
+  align-items: center;
+}
+
+.material + .material {
+  padding-top: 16px;
+  border-top: 1px solid var(--grid);
+}
+
+.sources {
+  display: grid;
+  gap: 8px;
+}
+
+.source,
+.node,
+.product {
+  display: block;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  overflow-wrap: anywhere;
+}
+
+.source span {
+  display: block;
+}
+
+.source:hover {
+  background: color-mix(in srgb, var(--ink) 6%, transparent);
+}
+
+.source:focus-visible,
+.removeText:focus-visible,
+.remove:focus-visible {
+  outline: 2px solid var(--copper);
+  outline-offset: 2px;
+}
+
+.noSource {
+  color: var(--muted);
+  font-size: 0.9375rem;
+}
+
+.node {
+  background: color-mix(in srgb, var(--ink) 5%, transparent);
+}
+
+.nodeName {
+  font-weight: 650;
+  overflow-wrap: anywhere;
+}
+
+.arrow,
+.smallArrow {
+  width: 100%;
+  fill: none;
+  stroke: var(--copper);
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+/* Cells joined by a line that fills as steps are finished. */
+.step {
+  position: relative;
+  display: grid;
+  grid-template-columns: 36px minmax(0, 1fr);
+  gap: 12px;
+  align-items: start;
+  padding-bottom: 22px;
+}
+
+.step:last-child {
+  padding-bottom: 0;
+}
+
+.step:not(:last-child)::before {
+  position: absolute;
+  top: 40px;
+  bottom: 0;
+  left: 17px;
+  width: 2px;
+  background: var(--line);
+  content: "";
+}
+
+.step[data-state="done"]::before {
+  background: var(--sales);
+}
+
+.cell {
+  width: 36px;
+  height: 40px;
+  fill: transparent;
+  stroke: var(--line);
+  stroke-width: 2;
+}
+
+.cell text {
+  fill: var(--muted);
+  stroke: none;
+  font-size: 14px;
+  font-weight: 650;
+}
+
+.step[data-state="now"] .cell {
+  stroke: var(--copper);
+}
+
+.step[data-state="now"] .cell text {
+  fill: var(--copper);
+}
+
+.step[data-state="done"] .cell {
+  fill: var(--sales);
+  stroke: var(--sales);
+}
+
+.cell .tick {
+  fill: none;
+  stroke: #ffffff;
+  stroke-width: 3;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.product {
+  border-style: dashed;
+}
+
+.product[data-state="done"] {
+  border: 2px solid var(--sales);
+}
+
+.removeText {
+  min-height: 32px;
+  color: var(--error);
+  font-size: 0.875rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.removeText:hover {
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+
+.big {
+  margin-top: 6px;
+  font-size: 1.75rem;
+  font-weight: 650;
+  line-height: 1.2;
+}
+
+.foot {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr));
+  gap: 16px;
+  margin-top: 16px;
+}
+
+.buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.buttons > * {
+  max-width: 100%;
+  white-space: normal;
+}
+
+/* ---------- List ---------- */
+
+.progress {
+  display: flex;
+  gap: 4px;
+  min-width: 140px;
+  margin-bottom: 4px;
+}
+
+.progress span {
+  flex: 1;
+  max-width: 40px;
+  height: 6px;
+  border-radius: 3px;
+  background: var(--grid);
+}
+
+.progress [data-state="done"] {
+  background: var(--sales);
+}
+
+.progress [data-state="now"] {
+  background: var(--copper);
+}
+
+/* ---------- Form ---------- */
+
+.form {
+  display: grid;
+  gap: 16px;
+}
+
+.head {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  gap: 16px;
+  margin-top: 16px;
+}
+
+.head label,
+.noteField {
+  display: grid;
+  align-content: start;
+  gap: 6px;
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+
+.form input,
+.form select {
+  font-size: 1rem;
+  font-weight: 400;
+}
+
+.lines {
+  display: grid;
+  gap: 10px;
+  margin: 16px 0;
+}
+
+.line {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 110px minmax(0, 72px) 40px;
+  gap: 8px;
+  align-items: center;
+}
+
+.unit {
+  overflow: hidden;
+  color: var(--muted);
+  text-overflow: ellipsis;
+}
+
+.stepLine {
+  display: grid;
+  grid-template-columns: 24px minmax(0, 1fr) 40px;
+  gap: 8px;
+  align-items: center;
+  max-width: 560px;
+}
+
+.count {
+  color: var(--muted);
+  font-weight: 600;
+}
+
+.short {
+  margin-top: 4px;
+  color: var(--error);
+  font-size: 0.875rem;
+}
+
+.remove {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 44px;
+  border-radius: 8px;
+  cursor: pointer;
+}
+
+.remove:hover {
+  background: color-mix(in srgb, var(--ink) 6%, transparent);
+}
+
+.remove:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+
+.remove svg {
+  width: 18px;
+  height: 18px;
+  fill: none;
+  stroke: var(--error);
+  stroke-width: 1.8;
+  stroke-linecap: round;
+}
+
+/* Top to bottom on narrow screens. */
+@media (max-width: 1100px) {
+  .map {
+    grid-template-columns: minmax(0, 1fr);
+    padding: 16px;
+  }
+
+  .arrow {
+    width: 28px;
+    margin-inline: auto;
+    transform: rotate(90deg);
+  }
+}
+
+@media (max-width: 560px) {
+  .line {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 72px) 40px;
+  }
+
+  .line select {
+    grid-column: 1 / -1;
+  }
+}

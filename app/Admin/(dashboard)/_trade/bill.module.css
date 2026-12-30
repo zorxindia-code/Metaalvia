@@ -1,0 +1,222 @@
+/* A bill fills the whole space beside the sidebar: lines left, totals right. */
+.bill {
+  display: grid;
+  gap: 16px;
+}
+
+.sheet {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.head {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  gap: 16px;
+  padding-bottom: 20px;
+  border-bottom: 1px solid var(--line);
+}
+
+.head label,
+.paid {
+  display: grid;
+  align-content: start;
+  gap: 6px;
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+
+.bill input,
+.bill select {
+  font-size: 1rem;
+  font-weight: 400;
+}
+
+.columns,
+.line {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 76px 108px 78px 104px 40px;
+  gap: 8px;
+}
+
+.columns {
+  padding: 14px 0 8px;
+  color: var(--muted);
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+
+.line {
+  align-items: start;
+  padding: 10px 0;
+  border-top: 1px solid var(--grid);
+}
+
+.item {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+}
+
+.right {
+  text-align: right;
+}
+
+.amount {
+  padding-top: 10px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+  text-align: right;
+}
+
+/* The column names are above the lines on wide screens. */
+.label {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.hint {
+  grid-column: 1 / -1;
+  color: var(--muted);
+  font-size: 0.875rem;
+}
+
+.short {
+  color: var(--error);
+}
+
+.remove {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 44px;
+  border-radius: 8px;
+  color: var(--error);
+  cursor: pointer;
+}
+
+.remove:hover {
+  background: color-mix(in srgb, var(--ink) 6%, transparent);
+}
+
+.remove:focus-visible {
+  outline: 2px solid var(--copper);
+  outline-offset: 2px;
+}
+
+.remove:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+
+.remove svg {
+  width: 18px;
+  height: 18px;
+}
+
+.add {
+  padding-top: 14px;
+  border-top: 1px solid var(--grid);
+}
+
+.totals {
+  align-self: start;
+}
+
+.totals dl {
+  display: grid;
+  gap: 10px;
+  margin: 14px 0 18px;
+  font-variant-numeric: tabular-nums;
+}
+
+.totals dl div {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0 12px;
+}
+
+.grand {
+  align-items: baseline;
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
+  font-weight: 700;
+}
+
+.grand dd {
+  font-size: 1.625rem;
+  line-height: 1.2;
+}
+
+.left {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  margin: 14px 0 18px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.buttons {
+  display: grid;
+  gap: 10px;
+}
+
+@media (min-width: 1180px) {
+  .bill {
+    grid-template-columns: minmax(0, 1fr) 260px;
+  }
+
+  .sheet {
+    min-height: calc(100dvh - 160px);
+  }
+
+  .totals {
+    position: sticky;
+    top: 24px;
+  }
+}
+
+@media (max-width: 640px) {
+  .columns {
+    display: none;
+  }
+
+  .line {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    padding: 16px 0;
+  }
+
+  .item {
+    grid-column: 1 / -1;
+  }
+
+  .label {
+    position: static;
+    display: block;
+    width: auto;
+    height: auto;
+    margin-bottom: 4px;
+    clip-path: none;
+    color: var(--muted);
+    font-size: 0.875rem;
+  }
+
+  .amount {
+    grid-column: 1 / 3;
+    align-self: center;
+    padding: 0;
+    text-align: left;
+  }
+
+  .remove {
+    justify-self: end;
+  }
+}

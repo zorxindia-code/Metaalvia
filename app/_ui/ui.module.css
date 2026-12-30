@@ -28,6 +28,16 @@
   letter-spacing: -0.02em;
 }
 
+/* On wide screens the menu is simply part of the sidebar. */
+.menu {
+  display: contents;
+}
+
+.menuHead,
+.menuButton {
+  display: none;
+}
+
 .nav {
   display: grid;
   gap: 14px;
@@ -94,6 +104,7 @@
 }
 
 .account {
+  order: 2;
   margin-top: auto;
   padding: 16px 12px 0;
   border-top: 1px solid #1d3a35;
@@ -211,6 +222,7 @@
 }
 
 .navLink:focus-visible,
+.menuButton:focus-visible,
 .signOut:focus-visible {
   outline: 2px solid #ee9a63;
   outline-offset: 2px;
@@ -293,18 +305,10 @@
   gap: 16px;
 }
 
-/* Five figures: three in the first row, two in the second. */
-@media (min-width: 1000px) {
-  .stats:has(> :nth-child(5)) {
-    grid-template-columns: repeat(6, minmax(0, 1fr));
-  }
-
-  .stats:has(> :nth-child(5)) > * {
-    grid-column: span 2;
-  }
-
-  .stats:has(> :nth-child(5)) > :nth-child(n + 4) {
-    grid-column: span 3;
+/* Four figures: two rows of two until all four fit in one. Never three and one. */
+@media (max-width: 1399px) {
+  .stats:has(> :nth-child(4)) {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
 
@@ -742,7 +746,7 @@
   }
 }
 
-/* The sidebar becomes a bar that sticks to the top. */
+/* The sidebar becomes a bar at the top, with a button that opens the menu. */
 @media (max-width: 800px) {
   .frame {
     grid-template-columns: minmax(0, 1fr);
@@ -750,68 +754,93 @@
   }
 
   .sidebar {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) auto auto;
-    gap: 0 10px;
+    flex-direction: row;
+    gap: 8px;
     align-items: center;
+    align-self: auto;
     height: auto;
-    padding: 10px 16px;
+    padding: 8px 16px 8px 8px;
   }
 
   .brand {
+    margin-right: auto;
     padding: 0;
     font-size: 1.375rem;
   }
 
-  .nav {
-    display: flex;
-    grid-row: 2;
-    grid-column: 1 / -1;
-    margin: 6px -16px 0;
-    padding: 2px 16px;
-    overflow-x: auto;
-    gap: 0;
-    scrollbar-width: none;
-  }
-
-  .navGroup {
-    display: flex;
+  .menuButton {
+    display: grid;
     flex: none;
+    place-items: center;
+    width: 44px;
+    height: 44px;
+    border-radius: 10px;
+    color: #e8f0ed;
+    cursor: pointer;
   }
 
-  .navGroup + .navGroup {
-    margin-left: 8px;
-    padding-left: 8px;
-    border-left: 1px solid #38564f;
+  .menuButton:hover {
+    background: #12302c;
   }
 
-  .navTitle {
+  .menuButton svg {
+    width: 24px;
+    height: 24px;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 2;
+    stroke-linecap: round;
+  }
+
+  .menu {
+    position: fixed;
+    inset: 0 auto 0 0;
     display: none;
+    flex-direction: column;
+    width: min(300px, 85vw);
+    height: 100dvh;
+    max-height: none;
+    margin: 0;
+    padding: 8px 12px 16px;
+    border: 0;
+    background: #0a1b19;
+    color: #e8f0ed;
+  }
+
+  .menu:popover-open {
+    display: flex;
+    /* Slides in only. Sliding out would also run when a phone is turned. */
+    transition: transform 0.2s ease-out;
+  }
+
+  @starting-style {
+    .menu:popover-open {
+      transform: translateX(-100%);
+    }
+  }
+
+  .menu::backdrop {
+    background: rgb(0 0 0 / 0.55);
+  }
+
+  /* The page behind it stays where it is. */
+  html:has(.menu:popover-open) {
+    overflow: hidden;
+  }
+
+  .menuHead {
+    display: flex;
+    align-items: center;
+    padding-left: 12px;
+  }
+
+  .nav {
+    margin-top: 12px;
+    overscroll-behavior: contain;
   }
 
   .navLink {
-    min-height: 40px;
-    padding: 0 11px;
-  }
-
-  .navCell {
-    display: none;
-  }
-
-  .account {
-    margin: 0;
-    padding: 0;
-    border: 0;
-  }
-
-  .accountName,
-  .accountEmail {
-    display: none;
-  }
-
-  .signOut {
-    margin: 0;
-    padding: 0 14px;
+    min-height: 44px;
   }
 
   .content {
@@ -824,6 +853,12 @@
 
   .card {
     padding: 16px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .menu:popover-open {
+    transition: none;
   }
 }
 

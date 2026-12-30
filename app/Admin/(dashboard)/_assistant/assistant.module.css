@@ -1,4 +1,6 @@
 .open {
+  /* Above the account in the sidebar. */
+  order: 1;
   display: flex;
   align-items: center;
   justify-content: center;

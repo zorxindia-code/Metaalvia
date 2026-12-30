@@ -75,11 +75,6 @@ async function Overview({
           note={compare(current.purchases, previous.purchases, days)}
         />
         <Stat
-          label="Sales minus purchases"
-          value={formatMoney(current.sales - current.purchases)}
-          note={`Previous ${days} days: ${formatMoney(previous.sales - previous.purchases)}`}
-        />
-        <Stat
           label={current.vat < 0 ? "VAT to get back" : "VAT to pay"}
           value={formatMoney(Math.abs(current.vat))}
           note="VAT on sales minus VAT on purchases"

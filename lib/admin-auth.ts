@@ -1,6 +1,5 @@
 import "server-only";
 import { randomUUID } from "node:crypto";
-import bcrypt from "bcryptjs";
 import { io } from "next/cache";
 import { cookies } from "next/headers";
 import {
@@ -8,7 +7,6 @@ import {
   codeMatches,
   fail,
   fromNow,
-  getDummyHash,
   hashCode,
   hashToken,
   LIMIT_WINDOW_MS,
@@ -23,10 +21,13 @@ import {
   secondsUntilResend,
   RESEND_WAIT_MS,
   setCookie,
+  SIGN_IN_BUSY,
+  TOO_MANY_SIGN_INS,
 } from "./auth-tools";
 import { db } from "./db";
 import { rememberDevice, takePasswordTurn } from "./known-device";
 import { codeRecipient, sendLoginCode } from "./mail";
+import { checkPassword, maySignIn } from "./password";
 import { createSession } from "./session";
 
 const CHALLENGE_COOKIE = "mv_admin_challenge";
@@ -41,15 +42,18 @@ export async function startLogin(
     "Email or password is incorrect. After 5 wrong tries, sign-in pauses for 15 minutes.",
   );
 
+  if (!(await maySignIn())) return TOO_MANY_SIGN_INS;
+
   const admin = await db.adminUser.findUnique({ where: { email } });
   if (!admin) {
-    await bcrypt.compare(password, await getDummyHash());
-    return rejected;
+    const checked = await checkPassword(password);
+    return checked === null ? SIGN_IN_BUSY : rejected;
   }
 
   // Count the attempt before checking it, so parallel guesses can't slip past.
   const { allowed, clear } = await takePasswordTurn("admin", admin.id);
-  const matches = await bcrypt.compare(password, admin.passwordHash);
+  const matches = await checkPassword(password, admin.passwordHash);
+  if (matches === null) return SIGN_IN_BUSY;
   if (!allowed || !matches) return rejected;
 
   await clear();

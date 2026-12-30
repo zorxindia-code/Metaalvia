@@ -16,9 +16,11 @@ export async function readBody(request: Request) {
   const text = await request.text();
   let body: unknown;
   try {
-    body = JSON.parse(text, (_key, value) =>
-      typeof value === "string" ? clean(value) : value,
-    );
+    body = JSON.parse(text, (key, value) => {
+      // With these replaced, String() and Number() would crash on the object.
+      if (key === "toString" || key === "valueOf") return undefined;
+      return typeof value === "string" ? clean(value) : value;
+    });
   } catch {}
   if (typeof body !== "object" || !body) {
     throw new ApiError(400, "Send the details as JSON.");

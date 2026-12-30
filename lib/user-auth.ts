@@ -1,7 +1,6 @@
 import "server-only";
 import { randomUUID } from "node:crypto";
 import { Prisma } from "@prisma/client";
-import bcrypt from "bcryptjs";
 import { io } from "next/cache";
 import { cookies } from "next/headers";
 import {
@@ -9,7 +8,6 @@ import {
   codeMatches,
   fail,
   fromNow,
-  getDummyHash,
   hashCode,
   hashToken,
   LIMIT_WINDOW_MS,
@@ -24,16 +22,21 @@ import {
   type Result,
   secondsUntilResend,
   setCookie,
+  SIGN_IN_BUSY,
+  TOO_MANY_SIGN_INS,
 } from "./auth-tools";
 import { db } from "./db";
 import { rememberDevice, takePasswordTurn } from "./known-device";
 import { codeRecipient, sendSignupCode } from "./mail";
+import { checkPassword, hashPassword, maySignIn } from "./password";
 import { getVisitor, takeTurn } from "./rate-limit";
 import { createUserSession } from "./user-session";
 
 const SIGNUP_COOKIE = "mv_user_signup";
 const HOUR = 60 * MINUTE;
 const MAX_CODES_PER_VISITOR = 20;
+// So one visitor can't use up the day for everybody.
+const MAX_CODES_PER_VISITOR_DAY = 40;
 // Mail services block an account that sends too much, and the admins' codes go
 // through the same one. Gmail allows 500 a day.
 const MAX_CODES_PER_DAY = 300;
@@ -44,7 +47,14 @@ async function maySendCode() {
   const visitor = await getVisitor();
   if (
     visitor &&
-    !(await takeTurn(`signup:${visitor}`, MAX_CODES_PER_VISITOR, HOUR))
+    !(
+      (await takeTurn(`signup:${visitor}`, MAX_CODES_PER_VISITOR, HOUR)) &&
+      (await takeTurn(
+        `signup-day:${visitor}`,
+        MAX_CODES_PER_VISITOR_DAY,
+        24 * HOUR,
+      ))
+    )
   ) {
     return false;
   }
@@ -59,15 +69,18 @@ export async function signIn(email: string, password: string): Promise<Result> {
     "Email or password is incorrect. After 5 wrong tries, sign-in pauses for 15 minutes.",
   );
 
+  if (!(await maySignIn())) return TOO_MANY_SIGN_INS;
+
   const user = await db.user.findUnique({ where: { email } });
   if (!user) {
-    await bcrypt.compare(password, await getDummyHash());
-    return rejected;
+    const checked = await checkPassword(password);
+    return checked === null ? SIGN_IN_BUSY : rejected;
   }
 
   // Count the attempt before checking it, so parallel guesses can't slip past.
   const { allowed, clear } = await takePasswordTurn("user", user.id);
-  const matches = await bcrypt.compare(password, user.passwordHash);
+  const matches = await checkPassword(password, user.passwordHash);
+  if (matches === null) return SIGN_IN_BUSY;
   if (!allowed || !matches) return rejected;
 
   await clear();
@@ -95,6 +108,8 @@ export async function startSignup(
   }
 
   if (!(await maySendCode())) return BUSY;
+  const passwordHash = await hashPassword(password);
+  if (!passwordHash) return BUSY;
 
   const id = randomUUID();
   const token = newToken();
@@ -104,7 +119,7 @@ export async function startSignup(
       id,
       name,
       email,
-      passwordHash: await bcrypt.hash(password, 12),
+      passwordHash,
       tokenHash: hashToken(token),
       codeHash: hashCode(id, code),
       expiresAt: fromNow(CODE_MS),

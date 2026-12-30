@@ -1,6 +1,5 @@
 "use client";
 
-import { useState } from "react";
 import { DeleteDialog } from "@/app/_ui/delete-dialog";
 import { Pager } from "@/app/_ui/pager";
 import { formatDay, formatMoney } from "@/lib/format";
@@ -13,18 +12,32 @@ import {
 import { SearchBox } from "@/app/_ui/search-box";
 import { TableBox } from "@/app/_ui/table-box";
 import styles from "@/app/_ui/ui.module.css";
+import { useOpen } from "@/app/_ui/use-open";
 import { useSearch } from "@/app/_ui/use-search";
 import { useSave } from "@/app/_ui/use-save";
+import type { PartyOption, ProductOption } from "@/lib/trade-kinds";
+import { NewOrderDialog } from "./new-order-dialog";
 import { OrderDialog } from "./order-dialog";
 
-type Open = { mode: "edit" | "delete"; row: OrderRow };
+type Open = { mode: "add" } | { mode: "edit" | "delete"; row: OrderRow };
 
-/** What users ordered. Admins change the status, edit and delete. */
+/** What users ordered, and orders admins add. Admins change the status, edit and delete. */
 export function OrdersManager({
   today,
+  products,
+  customers,
+  linked,
+  isNew,
   ...all
 }: {
   today: string;
+  /** What can be ordered, and by which accounts. */
+  products: ProductOption[];
+  customers: PartyOption[];
+  /** Open for editing, because the address asks for it. */
+  linked: OrderRow | null;
+  /** Open the form for a new one, because the address asks for it. */
+  isNew: boolean;
   rows: OrderRow[];
   count: number;
   page: number;
@@ -32,8 +45,9 @@ export function OrdersManager({
 }) {
   const { list, text, onPage, box } = useSearch("orders", all);
   const { rows, count, page, pages } = list;
-  const [open, setOpen] = useState<Open | null>(null);
-  const close = () => setOpen(null);
+  const { open, setOpen, close } = useOpen<Open>(
+    linked ? { mode: "edit", row: linked } : isNew ? { mode: "add" } : null,
+  );
 
   return (
     <>
@@ -44,6 +58,12 @@ export function OrdersManager({
             {count.toLocaleString("en-AE")} {count === 1 ? "order" : "orders"}
           </p>
         </div>
+        <button
+          className={styles.primary}
+          onClick={() => setOpen({ mode: "add" })}
+        >
+          Add order
+        </button>
       </div>
 
       <SearchBox label="Search by order number or customer name" {...box} />
@@ -53,7 +73,7 @@ export function OrdersManager({
           <p className={styles.empty}>Nothing matches “{text}”.</p>
         ) : rows.length === 0 ? (
           <p className={styles.empty}>
-            No orders yet. Orders from users will appear here.
+            No orders yet. Orders from users will appear here, and you can add one.
           </p>
         ) : (
           <TableBox key={`${page} ${text}`} label="Orders table">
@@ -79,9 +99,9 @@ export function OrdersManager({
                     <span className="font-semibold">{row.name}</span>
                     <br />
                     <span className={styles.note}>{row.itemName}</span>
-                    {row.address && (
+                    {(row.phone || row.address) && (
                       <span className={`${styles.note} block`}>
-                        {row.phone}, {row.address}
+                        {[row.phone, row.address].filter(Boolean).join(", ")}
                       </span>
                     )}
                   </td>
@@ -136,6 +156,14 @@ export function OrdersManager({
           {open.row.status === "DELIVERED" && "Its sale stays in Sales. "}
           You can&apos;t undo this.
         </DeleteDialog>
+      )}
+      {open?.mode === "add" && (
+        <NewOrderDialog
+          today={today}
+          products={products}
+          customers={customers}
+          onClose={close}
+        />
       )}
       {open?.mode === "edit" && (
         <OrderDialog today={today} row={open.row} onClose={close} />

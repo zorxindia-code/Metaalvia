@@ -10,6 +10,23 @@ export const FIRST_STEPS = [
   "Finishing",
   "Quality check",
 ];
+/** What a product can be counted in: what is saved, and how the form shows it. */
+export const UNITS = [
+  ["pcs", "pcs (pieces)"],
+  ["kg", "kg (kilograms)"],
+  ["g", "g (grams)"],
+  ["tons", "tons"],
+  ["m", "m (metres)"],
+  ["cm", "cm (centimetres)"],
+  ["mm", "mm (millimetres)"],
+  ["ft", "ft (feet)"],
+  ["m²", "m² (square metres)"],
+  ["sheets", "sheets"],
+  ["bars", "bars"],
+  ["rolls", "rolls"],
+  ["boxes", "boxes"],
+  ["litres", "litres"],
+] as const;
 export const MAX_MATERIALS = 50;
 export const MAX_STEPS = 20;
 

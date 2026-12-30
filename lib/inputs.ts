@@ -35,12 +35,28 @@ export function readText(value: unknown, label: string, max = 100) {
 }
 
 export function readOptionalText(value: unknown, label: string, max = 100) {
-  const text = typeof value === "string" ? value.trim() : "";
+  if (value != null && typeof value !== "string") {
+    throw new ApiError(400, `Enter the ${label} as text.`);
+  }
+  const text = value?.trim() ?? "";
   if (text.length > max) {
     throw new ApiError(400, `Keep the ${label} to ${max} characters or fewer.`);
   }
   return text;
 }
+
+/** The ID of something they chose, or null when they chose nothing. */
+export function readId(value: unknown, noun: string) {
+  if (value == null || value === "") return null;
+  if (typeof value !== "string" || !/^[\w-]{1,100}$/.test(value)) {
+    throw new ApiError(400, `Choose the ${noun} again.`);
+  }
+  return value;
+}
+
+/** A number as it was typed. Anything else, such as true or a list, is empty. */
+const readTyped = (value: unknown) =>
+  typeof value === "string" || typeof value === "number" ? String(value).trim() : "";
 
 export function readPhone(value: unknown) {
   const phone = String(value ?? "").trim();
@@ -52,7 +68,7 @@ export function readPhone(value: unknown) {
 }
 
 export function readPrice(value: unknown, label = "price") {
-  const price = String(value ?? "").trim();
+  const price = readTyped(value);
   if (!/^\d{1,16}(\.\d{1,2})?$/.test(price)) {
     throw new ApiError(400, `Enter the ${label} like 250 or 249.50.`);
   }
@@ -73,9 +89,16 @@ export function readAmount(
 }
 
 export function readQuantity(value: unknown, max = 1_000_000) {
-  const quantity = Number(value);
-  if (!Number.isInteger(quantity) || quantity < 1 || quantity > max) {
+  const typed = readTyped(value);
+  const quantity = Number(typed);
+  if (!/^\d+$/.test(typed) || quantity < 1) {
     throw new ApiError(400, "Enter a whole quantity of 1 or more.");
+  }
+  if (quantity > max) {
+    throw new ApiError(
+      400,
+      `Keep the quantity to ${max.toLocaleString("en-AE")} or fewer.`,
+    );
   }
   return quantity;
 }

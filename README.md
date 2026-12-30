@@ -84,11 +84,13 @@ Wrap any admin-only API route in `verifyToken` from `lib/verify-token.ts`.
 - `/Admin/activity`: which admin added, changed, cancelled or deleted what (table `Activity`).
   Each line is saved together with the change itself (`lib/activity.ts`).
 
-Every other list except products and categories has a search box. It searches in the database with
+Every list has a search box. Products also have filters: type, stock, shop and category. It searches in the database with
 `GET /api/search/:list?q=&page=` (`lib/search.ts`), waits 300 ms after the last key, and cancels
 the request before it (`app/_ui/use-search.ts`).
 
-Orders come from users. Admins edit them with `PUT /api/orders/:id`, change only the
+Orders come from users. Admins add ones taken by phone or in person with
+`POST /api/orders/admin`, at any price and even without enough stock. With a
+customer's account chosen, the sale it becomes goes to that account. They edit orders with `PUT /api/orders/:id`, change only the
 status with `PATCH /api/orders/:id`, and delete them with `DELETE /api/orders/:id`.
 Admins add, edit and delete purchases with `POST /api/purchases`,
 `PUT /api/purchases/:id` and `DELETE /api/purchases/:id`.
@@ -127,6 +129,31 @@ also keeps back what other orders are waiting for.
   `next.config.ts`.
 - `overrides` in `package.json` moves two packages used by the Prisma command to safe versions.
   Remove it once Prisma updates them.
+
+## AI assistant
+
+It is hidden. Set `SHOW_ASSISTANT="yes"` in `.env` and restart the server to show it.
+
+"Ask" in the sidebar answers questions about sales, purchases, money and
+production, typed or spoken. "New purchase" and the assistant also read a supplier's
+bill (PDF or photo), compare each price with the last one, and fill in the form.
+An admin checks it and saves it; the assistant itself can't change any data. It answers
+in English, and opens pages and edit forms, as in "customers", "edit sale 5"
+or "edit Steel Pipe".
+
+Without a key it answers the usual questions by the words in them, for free and without
+sending anything out: see `lib/question.ts` for the words. Bills can't be read then.
+For AI, set `ANTHROPIC_API_KEY` in `.env` and restart the server. On your own computer,
+`ant auth login` with `ANTHROPIC_PROFILE=default` works too
+([ant CLI](https://platform.claude.com/docs/en/cli-sdks-libraries/cli/quickstart)).
+For more than one account, add `ANTHROPIC_API_KEY_2`, `ANTHROPIC_API_KEY_3` and so on:
+when one runs out of credit or reaches a limit, the next one takes over by itself. Keys
+of the same account share its limits, so a second one there doesn't help.
+With a key, questions, the figures they need and the bills are sent to Anthropic. Each admin can
+send 60 requests an hour. The model is set in `lib/claude.ts`.
+
+Voice needs Chrome or Edge, and https anywhere but localhost. The browser turns speech
+into text, and may use its maker's servers for it.
 
 ## User pages
 

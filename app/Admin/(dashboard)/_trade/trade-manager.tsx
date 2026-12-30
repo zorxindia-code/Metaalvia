@@ -11,6 +11,7 @@ import styles from "@/app/_ui/ui.module.css";
 import { useSearch } from "@/app/_ui/use-search";
 import { formatDay, formatMoney } from "@/lib/format";
 import {
+  canEditTrade,
   describeItems,
   getDue,
   type Side,
@@ -90,10 +91,7 @@ export function TradeManager({
                   row.items.reduce((sum, item) => sum + item.quantity, 0) -
                   row.returnedQuantity;
                 const isCancelled = row.status === "CANCELLED";
-                const canChange =
-                  !row.orderNumber &&
-                  row.returnedQuantity === 0 &&
-                  !(side === "sales" && isCancelled);
+                const canChange = canEditTrade(side, row);
                 return (
                   <tr key={row.id}>
                     <td className={styles.nowrap}>

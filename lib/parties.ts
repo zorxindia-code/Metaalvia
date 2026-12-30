@@ -159,6 +159,43 @@ export async function listParties(
   };
 }
 
+/** One customer or supplier to edit, or null. */
+export async function getPartyRow(side: Side, id: string) {
+  if (!id) return null;
+  const query = { where: { id } };
+  const [party, money] = await Promise.all([
+    side === "sales" ? db.customer.findUnique(query) : db.supplier.findUnique(query),
+    getMoney(side, id),
+  ]);
+  return party && toPartyRow(party, money.get(id));
+}
+
+/** Who still has something to pay or get back, the largest first. */
+export async function listBalances(side: Side, text = "") {
+  const query = { where: partySearch(text.trim()), select: { id: true, name: true, phone: true } };
+  const [parties, money] = await Promise.all([
+    side === "sales" ? db.customer.findMany(query) : db.supplier.findMany(query),
+    getMoney(side),
+  ]);
+  const rows = parties
+    .map(({ id, name, phone }) => {
+      const { traded, paid } = money.get(id) ?? { traded: 0, paid: 0 };
+      return { id, name, phone, balance: roundMoney(traded - paid) };
+    })
+    .filter(({ balance }) => balance !== 0)
+    .sort((a, b) => b.balance - a.balance);
+  const add = (balances: number[]) =>
+    roundMoney(balances.reduce((sum, balance) => sum + balance, 0));
+  return {
+    matchingNames: parties.length,
+    /** Still to be paid. */
+    total: add(rows.map(({ balance }) => Math.max(0, balance))),
+    /** Paid too much. */
+    credit: add(rows.map(({ balance }) => Math.max(0, -balance))),
+    rows,
+  };
+}
+
 /** Every customer or supplier, for the lists in forms. */
 export async function listPartyOptions(side: Side): Promise<PartyOption[]> {
   const query = {
@@ -287,10 +324,13 @@ const describe = (party: {
 
 export async function addParty(side: Side, body: Body, admin: Admin) {
   const data = readParty(body);
-  await db.$transaction(async (tx) => {
-    if (side === "sales") await tx.customer.create({ data });
-    else await tx.supplier.create({ data });
+  return db.$transaction(async (tx) => {
+    const { id } =
+      side === "sales"
+        ? await tx.customer.create({ data })
+        : await tx.supplier.create({ data });
     await record(tx, admin, "Added", nameOf(side, data.name), describe(data));
+    return { id };
   });
 }
 

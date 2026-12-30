@@ -1,11 +1,13 @@
 "use client";
 
-import { useState } from "react";
 import { Dialog } from "@/app/_ui/dialog";
 import { Pager } from "@/app/_ui/pager";
+import { SearchBox } from "@/app/_ui/search-box";
 import { TableBox } from "@/app/_ui/table-box";
 import styles from "@/app/_ui/ui.module.css";
+import { useOpen } from "@/app/_ui/use-open";
 import { useSave } from "@/app/_ui/use-save";
+import { useSearch } from "@/app/_ui/use-search";
 import type { CategoryRow } from "@/lib/categories";
 
 type Open =
@@ -13,18 +15,21 @@ type Open =
   | { mode: "edit" | "delete"; category: CategoryRow };
 
 export function CategoriesManager({
-  categories,
-  count,
-  page,
-  pages,
+  linked,
+  ...all
 }: {
-  categories: CategoryRow[];
+  rows: CategoryRow[];
   count: number;
   page: number;
   pages: number;
+  /** Open for editing, because the address asks for it. */
+  linked: CategoryRow | null;
 }) {
-  const [open, setOpen] = useState<Open | null>(null);
-  const close = () => setOpen(null);
+  const { list, text, onPage, box } = useSearch("categories", all);
+  const { rows: categories, count, page, pages } = list;
+  const { open, setOpen, close } = useOpen<Open>(
+    linked && { mode: "edit", category: linked },
+  );
 
   return (
     <>
@@ -44,14 +49,18 @@ export function CategoriesManager({
         </button>
       </div>
 
+      <SearchBox label="Search by category name" {...box} />
+
       <div className={`${styles.card} p-2!`}>
-        {categories.length === 0 ? (
+        {categories.length === 0 && text ? (
+          <p className={styles.empty}>Nothing matches “{text}”.</p>
+        ) : categories.length === 0 ? (
           <p className={styles.empty}>
             No categories yet. Add one, then choose it when you add or edit a
             product.
           </p>
         ) : (
-          <TableBox key={page} label="Categories table">
+          <TableBox key={`${page} ${text}`} label="Categories table">
             <thead>
               <tr>
                 <th>Category</th>
@@ -92,7 +101,9 @@ export function CategoriesManager({
         )}
       </div>
 
-      {categories.length > 0 && <Pager page={page} pages={pages} always />}
+      {categories.length > 0 && (
+        <Pager page={page} pages={pages} always onPage={onPage} />
+      )}
 
       {open?.mode === "delete" && (
         <DeleteDialog category={open.category} onClose={close} />

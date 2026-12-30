@@ -91,6 +91,12 @@ export type TradeRow = {
   orderNumber?: number;
 };
 
+/** An order's sale is changed through the order, and a returned bill stays as it is. */
+export const canEditTrade = (side: Side, row: TradeRow) =>
+  !row.orderNumber &&
+  row.returnedQuantity === 0 &&
+  !(side === "sales" && row.status === "CANCELLED");
+
 /** The most lines on one bill. */
 export const MAX_LINES = 100;
 

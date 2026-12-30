@@ -6,6 +6,7 @@ import { useRef, useState } from "react";
 import { toast } from "sonner";
 import ui from "@/app/_ui/ui.module.css";
 import { useSave } from "@/app/_ui/use-save";
+import type { BillDraft } from "@/lib/assistant-kinds";
 import { formatDay, formatMoney } from "@/lib/format";
 import { PURCHASE_STATUSES, STATUS_LABELS } from "@/lib/record-kinds";
 import {
@@ -53,6 +54,8 @@ export function BillForm({
   products,
   row,
   startRates = {},
+  draft,
+  onSaved,
 }: {
   side: Side;
   today: string;
@@ -62,14 +65,25 @@ export function BillForm({
   row?: TradeRow;
   /** The last prices for the customer or supplier of `row`. */
   startRates?: Rates;
+  /** A purchase read from the supplier's bill, to start from. */
+  draft?: BillDraft;
+  onSaved?: () => void;
 }) {
   const text = SIDES[side];
   const { noun, url, path, partyNoun, partyPath, partyTitle } = text;
   const router = useRouter();
   const { busy, save } = useSave();
 
-  const [partyId, setPartyId] = useState(row?.partyId ?? "");
-  const [rates, setRates] = useState(startRates);
+  const [partyId, setPartyId] = useState(
+    row?.partyId ?? draft?.supplierId ?? "",
+  );
+  // Their supplier may be added after the bill was read.
+  const [draftSupplier, setDraftSupplier] = useState(draft?.supplierId);
+  if (draft && draft.supplierId !== draftSupplier) {
+    setDraftSupplier(draft.supplierId);
+    setPartyId(draft.supplierId ?? "");
+  }
+  const [rates, setRates] = useState(draft?.rates ?? startRates);
   const [loading, setLoading] = useState(false);
   const lookup = useRef(0);
   const [lines, setLines] = useState<Line[]>(
@@ -82,12 +96,18 @@ export function BillForm({
           price: String(item.unitPrice),
           vatRate: item.vatRate,
         }))
-      : [emptyLine(0)],
+      : draft
+        ? draft.lines.map((line, key) => ({
+            ...line,
+            key,
+            productId: line.productId ?? OTHER,
+          }))
+        : [emptyLine(0)],
   );
   const nextKey = useRef(lines.length);
   // Follows the total until someone types an amount.
   const [typedPaid, setTypedPaid] = useState<string | null>(
-    row && row.paid !== row.total ? String(row.paid) : null,
+    row && row.paid !== row.total ? String(row.paid) : (draft?.paid ?? null),
   );
 
   const isWalkIn = side === "sales" && !partyId;
@@ -152,8 +172,9 @@ export function BillForm({
     setRates(found);
     setLines((old) =>
       old.map((line) =>
-        // Keep prices typed before the first supplier was chosen.
-        isFirstSupplier && !found[line.productId]
+        // Keep prices typed before the first supplier was chosen, and the ones
+        // on the supplier's bill.
+        draft || (isFirstSupplier && !found[line.productId])
           ? line
           : { ...line, ...getPrice(line.productId, found) },
       ),
@@ -206,6 +227,7 @@ export function BillForm({
         : `${noun[0].toUpperCase()}${noun.slice(1)} saved`,
       (result) => {
         if (!row) reset();
+        onSaved?.();
         const id = row?.id ?? result.id;
         router.push(print && id ? `${path}/${id}/print?now` : path);
       },
@@ -303,7 +325,7 @@ export function BillForm({
                   type="date"
                   required
                   max={today}
-                  defaultValue={row?.date ?? today}
+                  defaultValue={row?.date ?? draft?.date ?? today}
                   className={ui.input}
                 />
               </label>

@@ -1,7 +1,8 @@
 import { io } from "next/cache";
+import { hasClaude } from "@/lib/claude";
 import { today } from "@/lib/format";
-import { readPageNumber } from "@/lib/paging";
-import { getAccount, getContact, listParties, listPartyOptions } from "@/lib/parties";
+import { readEditId, readPageNumber } from "@/lib/paging";
+import { getAccount, getContact, getPartyRow, listParties, listPartyOptions } from "@/lib/parties";
 import { requireAdmin } from "@/lib/session";
 import type { Side } from "@/lib/trade-kinds";
 import {
@@ -14,6 +15,7 @@ import {
 } from "@/lib/trades";
 import { notFound } from "next/navigation";
 import { BillForm } from "./bill-form";
+import { NewPurchase } from "./new-purchase";
 import { PartyAccount } from "./party-account";
 import { PartyManager } from "./party-manager";
 import { PrintedBill } from "./printed-bill";
@@ -43,6 +45,16 @@ export async function NewBill({ side }: { side: Side }) {
     listPartyOptions(side),
     listProductOptions(),
   ]);
+  if (side === "purchases") {
+    return (
+      <NewPurchase
+        canReadBills={hasClaude()}
+        today={today()}
+        parties={parties}
+        products={products}
+      />
+    );
+  }
   return (
     <BillForm
       side={side}
@@ -109,7 +121,11 @@ export async function Returns({ side, searchParams }: Props) {
 
 export async function Parties({ side, searchParams }: Props) {
   const requested = await start(searchParams);
-  return <PartyManager side={side} {...(await listParties(side, requested))} />;
+  const [list, linked] = await Promise.all([
+    listParties(side, requested),
+    getPartyRow(side, readEditId((await searchParams).edit)),
+  ]);
+  return <PartyManager key={linked?.id} side={side} {...list} linked={linked} />;
 }
 
 export async function Account({

@@ -1,13 +1,13 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
 import { DeleteDialog } from "@/app/_ui/delete-dialog";
 import { FormDialog } from "@/app/_ui/form-dialog";
 import { Pager } from "@/app/_ui/pager";
 import { SearchBox } from "@/app/_ui/search-box";
 import { TableBox } from "@/app/_ui/table-box";
 import styles from "@/app/_ui/ui.module.css";
+import { useOpen } from "@/app/_ui/use-open";
 import { useSearch } from "@/app/_ui/use-search";
 import { formatMoney } from "@/lib/format";
 import { type PartyRow, type Side, SIDES } from "@/lib/trade-kinds";
@@ -18,9 +18,12 @@ type Open = { mode: "add" } | { mode: "edit" | "delete"; row: PartyRow };
 /** The list of customers or suppliers, with what each still has to be paid. */
 export function PartyManager({
   side,
+  linked,
   ...all
 }: {
   side: Side;
+  /** Open for editing, because the address asks for it. */
+  linked: PartyRow | null;
   rows: PartyRow[];
   count: number;
   due: number;
@@ -29,8 +32,9 @@ export function PartyManager({
 }) {
   const { list, text, onPage, box } = useSearch(side === "sales" ? "customers" : "suppliers", all);
   const { rows, count, due, page, pages } = list;
-  const [open, setOpen] = useState<Open | null>(null);
-  const close = () => setOpen(null);
+  const { open, setOpen, close } = useOpen<Open>(
+    linked && { mode: "edit", row: linked },
+  );
   const { partyTitle, partyNoun, partyUrl, partyPath, traded, owes } =
     SIDES[side];
   const editing = open?.mode === "edit" ? open.row : undefined;

@@ -81,12 +81,16 @@ model Order {
   user         User?       @relation(fields: [userId], references: [id], onDelete: SetNull)
   productId    String?
   product      Product?    @relation(fields: [productId], references: [id], onDelete: SetNull)
+  /// The account an admin chose. Null for users, who get theirs with their first delivery.
+  customerId   String?
+  customer     Customer?   @relation(fields: [customerId], references: [id], onDelete: SetNull)
   /// Set while the order is delivered.
   sale         Sale?
 
   @@index([date])
   @@index([userId, date])
   @@index([productId])
+  @@index([customerId])
 }
 
 enum PurchaseStatus {
@@ -142,7 +146,7 @@ model Sale {
   /// The part of returnedTotal that is VAT.
   returnedVat      Decimal    @default(0) @db.Decimal(18, 2)
   refunded         Decimal    @default(0) @db.Decimal(18, 2)
-  /// Came from an online order, at the shop price. Stays true if the order is deleted.
+  /// Came from an order without a price agreed with an account. Stays true if the order is deleted.
   online           Boolean    @default(false)
   /// Set on sales that came from an order. The sale stays if the order is deleted.
   orderId          String?    @unique
@@ -209,6 +213,7 @@ model Customer {
   /// Set on customers who order online. Created with their first delivered order.
   userId    String?           @unique
   user      User?             @relation(fields: [userId], references: [id], onDelete: SetNull)
+  orders    Order[]
   sales     Sale[]
   payments  CustomerPayment[]
 }

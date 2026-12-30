@@ -13,6 +13,11 @@ export type PurchaseStatus = (typeof PURCHASE_STATUSES)[number];
 export type ProductionStatus = "PROCESSING" | "FINISHED" | "CANCELLED";
 export type Status = OrderStatus | PurchaseStatus | ProductionStatus;
 
+/** What an order can start as. */
+export const NEW_ORDER_STATUSES = ORDER_STATUSES.filter(
+  (status) => status !== "CANCELLED",
+);
+
 export const STATUS_LABELS: Record<Status, string> = {
   PENDING: "Pending",
   PROCESSING: "Processing",
@@ -29,6 +34,8 @@ export type OrderRow = {
   number: number;
   name: string;
   itemName: string;
+  /** An admin chose their account, so the name can't change. */
+  hasAccount: boolean;
   /** From Products, so its name can't change. */
   isProduct: boolean;
   quantity: number;

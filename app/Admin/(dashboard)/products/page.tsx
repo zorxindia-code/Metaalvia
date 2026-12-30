@@ -2,8 +2,8 @@ import type { Metadata } from "next";
 import { Suspense } from "react";
 import styles from "@/app/_ui/ui.module.css";
 import { listCategories } from "@/lib/categories";
-import { readPageNumber } from "@/lib/paging";
-import { listProductPage } from "@/lib/products";
+import { readEditId, readPageNumber } from "@/lib/paging";
+import { getAdminProduct, listProductPage } from "@/lib/products";
 import { requireAdmin } from "@/lib/session";
 import { ProductsManager } from "./products-manager";
 
@@ -24,10 +24,18 @@ export default function ProductsPage({ searchParams }: Props) {
 
 async function Products({ searchParams }: Pick<Props, "searchParams">) {
   await requireAdmin();
-  const requested = readPageNumber((await searchParams).page);
-  const [list, categories] = await Promise.all([
-    listProductPage(requested),
+  const { page, edit } = await searchParams;
+  const [list, categories, linked] = await Promise.all([
+    listProductPage(readPageNumber(page)),
     listCategories(),
+    getAdminProduct(readEditId(edit)),
   ]);
-  return <ProductsManager {...list} categories={categories} />;
+  return (
+    <ProductsManager
+      key={linked?.id}
+      {...list}
+      categories={categories}
+      linked={linked}
+    />
+  );
 }

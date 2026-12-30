@@ -20,6 +20,7 @@ import {
   type ProductionRow,
   type Recipe,
 } from "./production-kinds";
+import type { ProductionStatus } from "./record-kinds";
 import { productionSearch } from "./search";
 import type { Admin } from "./session";
 import { getStock, keepStock } from "./stock";
@@ -53,9 +54,20 @@ function toRow(
   };
 }
 
+function withStatus(status: ProductionStatus | null) {
+  if (!status) return {};
+  if (status === "CANCELLED") return { cancelledAt: { not: null } };
+  const made = status === "FINISHED" ? { not: null } : null;
+  return { cancelledAt: null, made };
+}
+
 /** One page of productions, latest first. */
-export async function listProductions(requestedPage: number, text = "") {
-  const where = productionSearch(text);
+export async function listProductions(
+  requestedPage: number,
+  text = "",
+  status: ProductionStatus | null = null,
+) {
+  const where = { ...productionSearch(text), ...withStatus(status) };
   const count = await db.production.count({ where });
   const { page, pages, skip, take } = getPage(requestedPage, count);
   const found = await db.production.findMany({

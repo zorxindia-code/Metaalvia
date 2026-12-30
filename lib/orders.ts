@@ -3,9 +3,19 @@ import { type Order, Prisma } from "@prisma/client";
 import { record, type Tx } from "./activity";
 import { db } from "./db";
 import { formatMoney, fromDay, toDay, today } from "./format";
-import { type Body, readDate, readItem, readStatus, readText } from "./inputs";
+import {
+  type Body,
+  readDate,
+  readId,
+  readItem,
+  readOptionalText,
+  readPhone,
+  readStatus,
+  readText,
+} from "./inputs";
 import { getPage } from "./paging";
 import {
+  NEW_ORDER_STATUSES,
   ORDER_STATUSES,
   type OrderRow,
   type OrderStatus,
@@ -22,6 +32,7 @@ export const toOrderRow = (order: Order): OrderRow => ({
   number: order.number,
   name: order.customerName,
   itemName: order.itemName,
+  hasAccount: order.customerId !== null,
   isProduct: order.productId !== null,
   quantity: order.quantity,
   unitPrice: Number(order.unitPrice),
@@ -51,6 +62,12 @@ export async function listOrders(
   return { rows: orders.map(toOrderRow), count, page, pages };
 }
 
+/** One order to edit, or null. */
+export async function getOrderRow(id: string) {
+  const order = await db.order.findUnique({ where: { id } });
+  return order && toOrderRow(order);
+}
+
 export const readOrderStatus = (body: Body) =>
   readStatus(body.status, ORDER_STATUSES);
 
@@ -60,6 +77,53 @@ export const readOrder = (body: Body) => ({
   date: readDate(body.date),
   ...readItem(body),
 });
+
+/** Adds an order an admin took. One that is delivered already gets its sale too. */
+export async function addOrder(body: Body, admin: Admin) {
+  const typedPhone = readOptionalText(body.phone, "phone number", 20);
+  const phone = typedPhone ? readPhone(typedPhone) : null;
+  const address = readOptionalText(body.address, "delivery address", 300);
+  const productId = readId(body.productId, "item");
+  const status = readStatus(body.status, NEW_ORDER_STATUSES);
+  const customerId = readId(body.customerId, "customer");
+  // The names of a product and a customer come from the database.
+  const details = readOrder({
+    ...body,
+    ...(productId && { itemName: "-" }),
+    ...(customerId && { name: "-" }),
+  });
+
+  const order = await db.$transaction((tx) =>
+    keepStock(tx, [productId], async () => {
+      const product =
+        productId && (await tx.product.findUnique({ where: { id: productId } }));
+      if (productId && !product) {
+        throw new ApiError(404, "This product no longer exists.");
+      }
+      const customer =
+        customerId && (await tx.customer.findUnique({ where: { id: customerId } }));
+      if (customerId && !customer) {
+        throw new ApiError(404, "This customer no longer exists.");
+      }
+      const order = await tx.order.create({
+        data: {
+          ...details,
+          status,
+          itemName: product ? product.name : details.itemName,
+          productId,
+          customerName: customer ? customer.name : details.customerName,
+          customerId,
+          phone: phone ?? (customer ? customer.phone : null),
+          address: address || (customer ? customer.address : null),
+        },
+      });
+      await updateSale(tx, order, admin);
+      await record(tx, admin, "Added", `Order #${order.number}`, describe(order));
+      return order;
+    }),
+  );
+  return { id: order.id };
+}
 
 const describe = (order: Order) =>
   [
@@ -95,8 +159,13 @@ export function updateOrder(
     return keepStock(tx, [old.productId], async () => {
       const order = await tx.order.update({
         where: { id },
-        // The stock follows the product, so its name can't become another's.
-        data: old.productId ? { ...data, itemName: old.itemName } : data,
+        // The stock follows the product and the sale follows the account, so
+        // their names can't become another's.
+        data: {
+          ...data,
+          ...(old.productId && { itemName: old.itemName }),
+          ...(old.customerId && { customerName: old.customerName }),
+        },
       });
       await updateSale(tx, order, admin);
       await record(
@@ -177,7 +246,7 @@ async function updateSale(tx: Tx, order: Order, admin: Admin) {
   }
 
   // People who order online get an account with their first delivery.
-  const customer =
+  const account =
     order.userId &&
     (await tx.customer.upsert({
       where: { userId: order.userId },
@@ -196,10 +265,11 @@ async function updateSale(tx: Tx, order: Order, admin: Admin) {
       customerName: order.customerName,
       items: { create: { ...item, productId: order.productId, position: 0 } },
       orderId: order.id,
-      online: true,
-      customerId: customer ? customer.id : null,
+      // A price given to an account is the one their next bill starts with.
+      online: !order.customerId,
+      customerId: account ? account.id : order.customerId,
       date: fromDay(today()),
-      // Cash on delivery. An admin can lower it if some is still owed.
+      // Paid on delivery. An admin can lower it if some is still owed.
       paid: order.total,
     },
   });

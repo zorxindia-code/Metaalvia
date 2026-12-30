@@ -1,11 +1,13 @@
 import "server-only";
-import type { Category, Product } from "@prisma/client";
+import type { Category, Prisma, Product } from "@prisma/client";
 import { record, type Tx } from "./activity";
 import { db } from "./db";
 import { formatMoney } from "./format";
-import { readOptionalText, readPrice, readText } from "./inputs";
+import { readId, readOptionalText, readPrice, readText } from "./inputs";
 import { getPage } from "./paging";
+import { UNITS } from "./production-kinds";
 import { MAX_ORDER_QUANTITY } from "./record-kinds";
+import { nameSearch } from "./search";
 import type { Admin } from "./session";
 import { getAvailable, getStock } from "./stock";
 import { ApiError } from "./verify-token";
@@ -116,27 +118,96 @@ export const recordProduct = (
       : describe(product),
   );
 
-/** One page of every product, for admins. */
-export async function listProductPage(requestedPage: number) {
-  const count = await db.product.count();
+const FILTERS: Record<string, Record<string, Prisma.ProductWhereInput>> = {
+  type: { product: { isMaterial: false }, material: { isMaterial: true } },
+  // Raw materials are never in the shop, so they aren't hidden from it either.
+  shop: {
+    shown: { available: true },
+    hidden: { available: false, isMaterial: false },
+  },
+};
+
+/** Reads the filters of the products page. Each may be missing or empty. */
+export function readProductFilters(query: URLSearchParams) {
+  const wrong = () => new ApiError(400, "Choose a filter from the list.");
+  const where: Prisma.ProductWhereInput[] = [];
+  for (const [name, choices] of Object.entries(FILTERS)) {
+    const value = query.get(name);
+    if (!value) continue;
+    if (!Object.hasOwn(choices, value)) throw wrong();
+    where.push(choices[value]);
+  }
+  const category = readId(query.get("category"), "category");
+  if (category) where.push({ categoryId: category === "none" ? null : category });
+  const stock = query.get("stock") || null;
+  if (stock && stock !== "in" && stock !== "out") throw wrong();
+  return { where, stock };
+}
+
+/** One page of the products that match, for admins. */
+export async function listProductPage(
+  requestedPage: number,
+  text = "",
+  filters: ReturnType<typeof readProductFilters> = { where: [], stock: null },
+) {
+  const where: Prisma.ProductWhereInput = {
+    AND: [nameSearch(text), ...filters.where],
+  };
+  if (filters.stock) {
+    // Stock isn't saved anywhere, so it is worked out for all of them first.
+    const matching = await db.product.findMany({
+      where,
+      select: { id: true, openingStock: true },
+    });
+    const stock = await getStock(matching);
+    const isIn = filters.stock === "in";
+    where.id = {
+      in: matching
+        .map(({ id }) => id)
+        .filter((id) => (stock.get(id) ?? 0) > 0 === isIn),
+    };
+  }
+  const count = await db.product.count({ where });
   const { page, pages, skip, take } = getPage(requestedPage, count);
   const products = await db.product.findMany({
+    where,
     include: withCategory,
     orderBy: newestFirst,
     skip,
     take,
   });
+  return { rows: await withStock(products), count, page, pages };
+}
+
+/** One product to edit, or null. */
+export async function getAdminProduct(id: string) {
+  const product = await db.product.findUnique({ where: { id }, include: withCategory });
+  return product && (await withStock([product]))[0];
+}
+
+async function withStock(
+  products: (Product & { category: Category | null })[],
+): Promise<AdminProductRow[]> {
   const stock = await getStock(products);
-  const rows: AdminProductRow[] = products.map((product) => ({
+  return products.map((product) => ({
     ...toProductRow(product),
     openingStock: product.openingStock,
     stock: stock.get(product.id) ?? 0,
   }));
-  return { products: rows, count, page, pages };
 }
 
-/** Checks the text fields of the product form. */
-export async function readProduct(fields: Record<string, unknown>) {
+/**
+ * Checks the text fields of the product form. `oldUnit` is the one it has now,
+ * which may be from before there was a list.
+ */
+export async function readProduct(
+  fields: Record<string, unknown>,
+  oldUnit = "",
+) {
+  const unit = readOptionalText(fields.unit, "unit", 20);
+  if (unit && unit !== oldUnit && !UNITS.some(([value]) => value === unit)) {
+    throw new ApiError(400, "Choose a unit from the list.");
+  }
   const description = String(fields.description ?? "").trim();
   if (description.length > 1000) {
     throw new ApiError(400, "Keep the description to 1000 characters or fewer.");
@@ -168,7 +239,7 @@ export async function readProduct(fields: Record<string, unknown>) {
     description,
     price,
     isMaterial,
-    unit: readOptionalText(fields.unit, "unit", 20),
+    unit,
     available: !isMaterial && fields.available === "yes",
   };
 }

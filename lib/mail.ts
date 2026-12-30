@@ -1,5 +1,6 @@
 import "server-only";
 import nodemailer from "nodemailer";
+import { formatTime } from "./format";
 
 function createTransport() {
   const port = Number(process.env.SMTP_PORT ?? 1025);
@@ -49,7 +50,8 @@ async function sendCode(
   await createTransport().sendMail({
     from: process.env.MAIL_FROM ?? "Metaalvia <no-reply@metaalvia.test>",
     to: codeRecipient(email),
-    subject: text.subject,
+    // With the same subject each time, Gmail hides a new code under the old one.
+    subject: `${text.subject}, ${formatTime(new Date().toISOString())}`,
     text: [
       `${text.label}: ${code}`,
       "",

@@ -240,6 +240,11 @@ export async function resendSignupCode(): Promise<Result> {
     await sendSignupCode(signup.email, code, CODE_MS / MINUTE);
   } catch (error) {
     console.error("Could not resend the sign-up code:", error);
+    // The one they already have keeps working.
+    await db.userSignup.updateMany({
+      where: { id: signup.id, codeHash: hashCode(signup.id, code) },
+      data: { codeHash: signup.codeHash, expiresAt: signup.expiresAt },
+    });
     return fail("We couldn't send your code. Try again in a minute.");
   }
 

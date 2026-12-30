@@ -1,8 +1,8 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
 import styles from "@/app/_ui/ui.module.css";
-import { listCategoryPage } from "@/lib/categories";
-import { readPageNumber } from "@/lib/paging";
+import { getCategoryRow, listCategoryPage } from "@/lib/categories";
+import { readEditId, readPageNumber } from "@/lib/paging";
 import { requireAdmin } from "@/lib/session";
 import { CategoriesManager } from "./categories-manager";
 
@@ -23,6 +23,10 @@ export default function CategoriesPage({ searchParams }: Props) {
 
 async function Categories({ searchParams }: Pick<Props, "searchParams">) {
   await requireAdmin();
-  const requested = readPageNumber((await searchParams).page);
-  return <CategoriesManager {...(await listCategoryPage(requested))} />;
+  const { page, edit } = await searchParams;
+  const [list, linked] = await Promise.all([
+    listCategoryPage(readPageNumber(page)),
+    getCategoryRow(readEditId(edit)),
+  ]);
+  return <CategoriesManager key={linked?.id} {...list} linked={linked} />;
 }

@@ -46,6 +46,10 @@ export const purchaseSearch = (text: string): Prisma.PurchaseWhereInput =>
 export const productionSearch = (text: string): Prisma.ProductionWhereInput =>
   text ? { OR: [...byNumber(text), { productName: contains(text) }] } : {};
 
+/** Products and categories, by name. */
+export const nameSearch = (text: string) =>
+  text ? { name: contains(text) } : {};
+
 /** Customers and suppliers, by name or phone. */
 export const partySearch = (text: string) =>
   text ? { OR: [{ name: contains(text) }, { phone: contains(text) }] } : {};

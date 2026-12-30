@@ -4,12 +4,46 @@ import Image from "next/image";
 import { useState } from "react";
 import { Dialog } from "@/app/_ui/dialog";
 import { Pager } from "@/app/_ui/pager";
+import { SearchBox } from "@/app/_ui/search-box";
 import { TableBox } from "@/app/_ui/table-box";
 import styles from "@/app/_ui/ui.module.css";
+import { useOpen } from "@/app/_ui/use-open";
 import { useSave } from "@/app/_ui/use-save";
+import { useSearch } from "@/app/_ui/use-search";
 import { formatMoney } from "@/lib/format";
-import { formatQuantity } from "@/lib/production-kinds";
+import { formatQuantity, UNITS } from "@/lib/production-kinds";
 import type { AdminProductRow } from "@/lib/products";
+
+/** What the list can be narrowed to, besides a category. */
+const FILTERS = [
+  {
+    name: "type",
+    label: "Type",
+    choices: [
+      ["", "All types"],
+      ["product", "Products to sell"],
+      ["material", "Raw materials"],
+    ],
+  },
+  {
+    name: "stock",
+    label: "Stock",
+    choices: [
+      ["", "Any stock"],
+      ["in", "In stock"],
+      ["out", "Out of stock"],
+    ],
+  },
+  {
+    name: "shop",
+    label: "In the shop",
+    choices: [
+      ["", "Shown or hidden"],
+      ["shown", "Shown in shop"],
+      ["hidden", "Hidden in shop"],
+    ],
+  },
+];
 
 type Category = { id: string; name: string };
 
@@ -18,20 +52,25 @@ type Open =
   | { mode: "edit" | "delete"; product: AdminProductRow };
 
 export function ProductsManager({
-  products,
-  count,
-  page,
-  pages,
   categories,
+  linked,
+  ...all
 }: {
-  products: AdminProductRow[];
+  rows: AdminProductRow[];
   count: number;
   page: number;
   pages: number;
   categories: Category[];
+  /** Open for editing, because the address asks for it. */
+  linked: AdminProductRow | null;
 }) {
-  const [open, setOpen] = useState<Open | null>(null);
-  const close = () => setOpen(null);
+  const { list, text, onPage, box, filters, setFilter, clearFilters } =
+    useSearch("products", all);
+  const { rows: products, count, page, pages } = list;
+  const isFiltered = Object.keys(filters).length > 0;
+  const { open, setOpen, close } = useOpen<Open>(
+    linked && { mode: "edit", product: linked },
+  );
 
   return (
     <>
@@ -50,13 +89,56 @@ export function ProductsManager({
         </button>
       </div>
 
+      <SearchBox label="Search by product name" {...box} />
+
+      <div className={styles.filters} role="group" aria-label="Filters">
+        {[
+          ...FILTERS,
+          {
+            name: "category",
+            label: "Category",
+            choices: [
+              ["", "All categories"],
+              ["none", "No category"],
+              ...categories.map(({ id, name }) => [id, name]),
+            ],
+          },
+        ].map(({ name, label, choices }) => (
+          <select
+            key={name}
+            aria-label={label}
+            value={filters[name] ?? ""}
+            onChange={(event) => setFilter(name, event.target.value)}
+            className={`${styles.input} ${styles.picker}`}
+          >
+            {choices.map(([value, text]) => (
+              <option key={value} value={value}>
+                {text}
+              </option>
+            ))}
+          </select>
+        ))}
+        {isFiltered && (
+          <button className={styles.button} onClick={clearFilters}>
+            Clear filters
+          </button>
+        )}
+      </div>
+
       <div className={`${styles.card} p-2!`}>
-        {products.length === 0 ? (
+        {products.length === 0 && (text || isFiltered) ? (
+          <p className={styles.empty}>
+            {text ? `Nothing matches “${text}”` : "Nothing matches"}
+            {isFiltered && (text ? " with these filters" : " these filters")}.
+          </p>
+        ) : products.length === 0 ? (
           <p className={styles.empty}>
             No products yet. Users can order the products you add here.
           </p>
         ) : (
-          <TableBox key={page} label="Products table">
+          <TableBox
+            key={`${page} ${text} ${Object.values(filters)}`}
+            label="Products table">
             <thead>
               <tr>
                 <th>Photo</th>
@@ -131,7 +213,9 @@ export function ProductsManager({
         )}
       </div>
 
-      {products.length > 0 && <Pager page={page} pages={pages} always />}
+      {products.length > 0 && (
+        <Pager page={page} pages={pages} always onPage={onPage} />
+      )}
 
       {open?.mode === "delete" && (
         <DeleteDialog product={open.product} onClose={close} />
@@ -206,13 +290,22 @@ function ProductDialog({
           </label>
           <label>
             Unit (optional)
-            <input
+            <select
               name="unit"
-              maxLength={20}
-              placeholder="kg, m, sheets"
-              defaultValue={product?.unit}
-              className={styles.input}
-            />
+              defaultValue={product?.unit ?? ""}
+              className={`${styles.input} ${styles.picker}`}
+            >
+              <option value="">No unit</option>
+              {/* One typed before there was a list. */}
+              {product?.unit && !UNITS.some(([unit]) => unit === product.unit) && (
+                <option value={product.unit}>{product.unit}</option>
+              )}
+              {UNITS.map(([unit, label]) => (
+                <option key={unit} value={unit}>
+                  {label}
+                </option>
+              ))}
+            </select>
           </label>
           <label>
             Category

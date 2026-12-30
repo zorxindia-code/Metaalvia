@@ -24,9 +24,9 @@ const discardImage = async (publicId: string) => {
 export const PUT = verifyToken(async (request, context: Context, admin) => {
   const { id } = await context.params;
   const { fields, image } = await readImageForm(request);
-  const data = await readProduct(fields);
   const old = await db.product.findUnique({ where: { id } });
   if (!old) throw new ApiError(404, "This product no longer exists.");
+  const data = await readProduct(fields, old.unit);
   if (!image && !old.imageUrl && !data.isMaterial) {
     throw new ApiError(400, "Choose a photo.");
   }

@@ -1,7 +1,7 @@
 import { db } from "@/lib/db";
 import { fromDay, today } from "@/lib/format";
 import { VAT_RATE } from "@/lib/vat";
-import { readBody, readPhone, readText, vatOn } from "@/lib/inputs";
+import { readBody, readId, readPhone, readQuantity, readText, vatOn } from "@/lib/inputs";
 import { once } from "@/lib/once";
 import { toOrderRow } from "@/lib/orders";
 import { takeTurn } from "@/lib/rate-limit";
@@ -15,17 +15,11 @@ const HOUR = 60 * 60_000;
 export const POST = verifyUser(async (request, _context, user) => {
   const body = await readBody(request);
 
-  const quantity = Number(body.quantity);
-  if (
-    !Number.isInteger(quantity) ||
-    quantity < 1 ||
-    quantity > MAX_ORDER_QUANTITY
-  ) {
-    throw new ApiError(400, `Order between 1 and ${MAX_ORDER_QUANTITY}.`);
-  }
+  const quantity = readQuantity(body.quantity, MAX_ORDER_QUANTITY);
   const phone = readPhone(body.phone);
   const address = readText(body.address, "delivery address", 300);
-  const productId = String(body.productId ?? "");
+  const productId = readId(body.productId, "item");
+  if (!productId) throw new ApiError(400, "Choose an item.");
 
   return once(request, user.id, async () => {
     if (!(await takeTurn(`order:${user.id}`, MAX_ORDERS_PER_HOUR, HOUR))) {

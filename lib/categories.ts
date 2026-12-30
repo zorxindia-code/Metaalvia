@@ -3,6 +3,7 @@ import { Prisma } from "@prisma/client";
 import { db } from "./db";
 import { readBody, readText } from "./inputs";
 import { getPage } from "./paging";
+import { nameSearch } from "./search";
 import { ApiError } from "./verify-token";
 
 export type CategoryRow = { id: string; name: string; productCount: number };
@@ -14,22 +15,36 @@ export const listCategories = () =>
     select: { id: true, name: true },
   });
 
+const withCount = { _count: { select: { products: true } } } as const;
+const toCategoryRow = ({
+  id,
+  name,
+  _count,
+}: {
+  id: string;
+  name: string;
+  _count: { products: number };
+}): CategoryRow => ({ id, name, productCount: _count.products });
+
 /** One page of categories by name, with how many products each has. */
-export async function listCategoryPage(requestedPage: number) {
-  const count = await db.category.count();
+export async function listCategoryPage(requestedPage: number, text = "") {
+  const where = nameSearch(text);
+  const count = await db.category.count({ where });
   const { page, pages, skip, take } = getPage(requestedPage, count);
   const found = await db.category.findMany({
+    where,
     orderBy: { name: "asc" },
-    include: { _count: { select: { products: true } } },
+    include: withCount,
     skip,
     take,
   });
-  const categories: CategoryRow[] = found.map(({ id, name, _count }) => ({
-    id,
-    name,
-    productCount: _count.products,
-  }));
-  return { categories, count, page, pages };
+  return { rows: found.map(toCategoryRow), count, page, pages };
+}
+
+/** One category to edit, or null. */
+export async function getCategoryRow(id: string) {
+  const found = await db.category.findUnique({ where: { id }, include: withCount });
+  return found && toCategoryRow(found);
 }
 
 /** Only the categories that have something to order. */

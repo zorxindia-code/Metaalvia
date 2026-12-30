@@ -8,6 +8,10 @@ export function getPage(requestedPage: number, count: number) {
   return { page, pages, skip: (page - 1) * PAGE_SIZE, take: PAGE_SIZE };
 }
 
+/** Reads `?edit=…`, the id of the row to open. */
+export const readEditId = (value: string | string[] | undefined) =>
+  typeof value === "string" ? value : "";
+
 /** Reads `?page=2`. Anything else is page 1. */
 export const readPageNumber = (value: string | string[] | undefined) =>
   Number.parseInt(String(value), 10) || 1;

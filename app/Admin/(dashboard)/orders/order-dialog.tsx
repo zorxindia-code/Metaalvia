@@ -42,9 +42,16 @@ export function OrderDialog({
           required
           maxLength={100}
           defaultValue={row.name}
+          readOnly={row.hasAccount}
           className={styles.input}
           autoFocus
         />
+        {row.hasAccount && (
+          <span className={styles.hint}>
+            Its sale goes to this customer&apos;s account, so the name can&apos;t
+            be changed. For someone else, cancel this order and add another.
+          </span>
+        )}
       </label>
       <label className={styles.wide}>
         Item

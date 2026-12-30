@@ -1,9 +1,11 @@
 import type { NextRequest } from "next/server";
 import { listActivity } from "@/lib/activity";
+import { listCategoryPage } from "@/lib/categories";
 import { listOrders } from "@/lib/orders";
 import { readPageNumber } from "@/lib/paging";
 import { listParties } from "@/lib/parties";
 import { listProductions } from "@/lib/productions";
+import { listProductPage, readProductFilters } from "@/lib/products";
 import { SEARCH_LISTS } from "@/lib/search";
 import { listReturnable, listReturns, listTrades } from "@/lib/trades";
 import { ApiError, verifyToken } from "@/lib/verify-token";
@@ -20,6 +22,13 @@ export const GET = verifyToken(
 
     if (list === "orders") {
       return Response.json(await listOrders(page, { text }));
+    }
+    if (list === "products") {
+      const filters = readProductFilters(query);
+      return Response.json(await listProductPage(page, text, filters));
+    }
+    if (list === "categories") {
+      return Response.json(await listCategoryPage(page, text));
     }
     if (list === "activity") {
       return Response.json(await listActivity(page, text));

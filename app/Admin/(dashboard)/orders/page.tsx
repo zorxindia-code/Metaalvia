@@ -2,9 +2,11 @@ import type { Metadata } from "next";
 import { Suspense } from "react";
 import styles from "@/app/_ui/ui.module.css";
 import { today } from "@/lib/format";
-import { listOrders } from "@/lib/orders";
-import { readPageNumber } from "@/lib/paging";
+import { getOrderRow, listOrders } from "@/lib/orders";
+import { readEditId, readPageNumber } from "@/lib/paging";
+import { listPartyOptions } from "@/lib/parties";
 import { requireAdmin } from "@/lib/session";
+import { listProductOptions } from "@/lib/trades";
 import { OrdersManager } from "./orders-manager";
 
 export const metadata: Metadata = {
@@ -26,6 +28,23 @@ async function Orders({
   searchParams,
 }: Pick<PageProps<"/Admin/orders">, "searchParams">) {
   await requireAdmin();
-  const requested = readPageNumber((await searchParams).page);
-  return <OrdersManager today={today()} {...(await listOrders(requested))} />;
+  const { page, edit } = await searchParams;
+  const id = readEditId(edit);
+  const [list, linked, products, customers] = await Promise.all([
+    listOrders(readPageNumber(page)),
+    getOrderRow(id),
+    listProductOptions(),
+    listPartyOptions("sales"),
+  ]);
+  return (
+    <OrdersManager
+      key={id}
+      today={today()}
+      {...list}
+      products={products}
+      customers={customers}
+      linked={linked}
+      isNew={id === "new"}
+    />
+  );
 }

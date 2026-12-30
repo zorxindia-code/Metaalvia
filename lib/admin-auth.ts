@@ -182,6 +182,11 @@ export async function resendCode(): Promise<Result> {
     await sendLoginCode(challenge.admin.email, code, CODE_MS / MINUTE);
   } catch (error) {
     console.error("Could not resend the sign-in code:", error);
+    // The one they already have keeps working.
+    await db.loginChallenge.updateMany({
+      where: { id: challenge.id, codeHash: hashCode(challenge.id, code) },
+      data: { codeHash: challenge.codeHash, expiresAt: challenge.expiresAt },
+    });
     return fail("We couldn't send your code. Try again in a minute.");
   }
 

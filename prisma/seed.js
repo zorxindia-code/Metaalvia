@@ -18,6 +18,14 @@ if (Buffer.byteLength(password) > 72) {
   throw new Error("ADMIN_PASSWORD must be at most 72 bytes (bcrypt's limit).");
 }
 
+// Online, the codes really go to ADMIN_EMAIL, so nobody could sign in with one of these.
+const isLocal = /^(localhost|127\.0\.0\.1|\[::1\])$/.test(
+  new URL(process.env.DATABASE_URL).hostname,
+);
+if (!isLocal && /(\.(test|example|invalid|localhost|local)|@example\.(com|org|net))$/.test(email)) {
+  throw new Error("ADMIN_EMAIL isn't a real address. Sign-in codes are sent to it.");
+}
+
 const prisma = new PrismaClient({
   adapter: new PrismaPg({ connectionString: process.env.DATABASE_URL }),
 });
